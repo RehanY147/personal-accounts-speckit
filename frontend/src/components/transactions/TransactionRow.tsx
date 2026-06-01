@@ -1,9 +1,14 @@
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
 import ListItem from '@mui/material/ListItem'
 import Typography from '@mui/material/Typography'
+import { useState } from 'react'
+import { useAccounts } from '../../hooks/useAccounts'
+import { useLoans } from '../../hooks/useLoans'
+import LoanDetailModal from '../loans/LoanDetailModal'
 import type { Transaction } from '../../types/transaction'
 
 interface TransactionRowProps {
@@ -24,10 +29,29 @@ function formatDate(dateStr: string): string {
 }
 
 export default function TransactionRow({ transaction, onEdit }: TransactionRowProps) {
+  const { data: accounts } = useAccounts()
+  const { data: loans } = useLoans()
+  const [loanDetailOpen, setLoanDetailOpen] = useState(false)
+
+  const isTransfer = transaction.transferPeerId !== null
+  const isLoan = transaction.loanId !== null
   const isIncome = transaction.type === 'income'
-  const color = transaction.category.color ?? '#9E9E9E'
+
+  const peerAccountName = isTransfer
+    ? (accounts?.find((a) => a.id === transaction.transferPeerAccountId)?.name ?? 'Deleted account')
+    : null
+
+  const loanBorrowerName = isLoan
+    ? (loans?.find((l) => l.id === transaction.loanId)?.borrowerName ?? 'Deleted loan')
+    : null
+
+  const color = isTransfer ? '#757575' : (transaction.category?.color ?? '#9E9E9E')
+  const chipLabel = isTransfer
+    ? `Transfer ${isIncome ? 'from' : 'to'} ${peerAccountName}`
+    : (transaction.category?.name ?? '')
 
   return (
+    <>
     <ListItem
       divider
       onClick={() => onEdit(transaction)}
@@ -39,16 +63,26 @@ export default function TransactionRow({ transaction, onEdit }: TransactionRowPr
     >
       <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', gap: 2 }}>
         <Box sx={{ color: isIncome ? 'success.main' : 'error.main', display: 'flex' }}>
-          {isIncome ? <ArrowUpwardIcon /> : <ArrowDownwardIcon />}
+          {isTransfer ? <SwapHorizIcon /> : isIncome ? <ArrowUpwardIcon /> : <ArrowDownwardIcon />}
         </Box>
 
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             <Chip
-              label={transaction.category.name}
+              label={chipLabel}
               size="small"
               sx={{ backgroundColor: color, color: '#fff', fontWeight: 600, fontSize: '0.7rem' }}
             />
+            {isLoan && (
+              <Chip
+                label={`Loan: ${loanBorrowerName}`}
+                size="small"
+                color="info"
+                variant="outlined"
+                onClick={(e) => { e.stopPropagation(); setLoanDetailOpen(true) }}
+                sx={{ fontSize: '0.7rem', cursor: 'pointer' }}
+              />
+            )}
             <Typography variant="caption" color="text.secondary">
               {formatDate(transaction.date)}
             </Typography>
@@ -69,5 +103,15 @@ export default function TransactionRow({ transaction, onEdit }: TransactionRowPr
         </Typography>
       </Box>
     </ListItem>
+
+    {isLoan && transaction.loanId && (
+      <LoanDetailModal
+        loanId={transaction.loanId}
+        borrowerName={loanBorrowerName ?? ''}
+        open={loanDetailOpen}
+        onClose={() => setLoanDetailOpen(false)}
+      />
+    )}
+  </>
   )
 }

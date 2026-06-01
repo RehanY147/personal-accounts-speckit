@@ -23,6 +23,10 @@ def mock_transaction_repo() -> MagicMock:
     repo.get_by_account = AsyncMock(return_value=(0, []))
     repo.create = AsyncMock()
     repo.update = AsyncMock()
+    repo.delete_by_id = AsyncMock()
+    repo.create_transfer_pair = AsyncMock()
+    repo.update_transfer_pair = AsyncMock()
+    repo.delete_transfer_pair = AsyncMock()
     return repo
 
 

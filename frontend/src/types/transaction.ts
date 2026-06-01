@@ -9,9 +9,19 @@ export interface Transaction {
   amount: number
   date: string
   note: string | null
-  category: Category
+  category: Category | null
+  transferPeerId: string | null
+  transferPeerAccountId: string | null
+  loanId: string | null
   createdAt: string
   updatedAt: string
+}
+
+export interface CreateTransferRequest {
+  destination_account_id: string
+  amount: number
+  date: string
+  note?: string
 }
 
 export interface CreateTransactionRequest {

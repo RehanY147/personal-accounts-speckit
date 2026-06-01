@@ -1,5 +1,4 @@
 import uuid
-from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
@@ -8,8 +7,11 @@ from app.models.transaction import Transaction
 from app.repositories.base_repository import BaseRepository
 
 
-def _category_options():
-    return joinedload(Transaction.category).selectinload(Category.children)
+def _load_options():
+    return (
+        joinedload(Transaction.category).selectinload(Category.children),
+        selectinload(Transaction.transfer_peer),
+    )
 
 
 class TransactionRepository(BaseRepository[Transaction]):
@@ -19,14 +21,14 @@ class TransactionRepository(BaseRepository[Transaction]):
     async def get_by_id(self, entity_id: uuid.UUID) -> Transaction | None:
         result = await self._session.execute(
             select(Transaction)
-            .options(_category_options())
+            .options(*_load_options())
             .where(Transaction.id == entity_id)
         )
         return result.unique().scalar_one_or_none()
 
     async def get_all(self) -> list[Transaction]:
         result = await self._session.execute(
-            select(Transaction).options(_category_options())
+            select(Transaction).options(*_load_options())
         )
         return list(result.unique().scalars().all())
 
@@ -42,9 +44,69 @@ class TransactionRepository(BaseRepository[Transaction]):
             return None
         for key, value in data.items():
             setattr(transaction, key, value)
-        transaction.updated_at = datetime.now(timezone.utc)
         await self._session.commit()
         return await self.get_by_id(entity_id)
+
+    async def delete_by_id(self, entity_id: uuid.UUID) -> None:
+        transaction = await self._session.get(Transaction, entity_id)
+        if transaction is not None:
+            await self._session.delete(transaction)
+            await self._session.commit()
+
+    async def create_transfer_pair(
+        self,
+        source_account_id: uuid.UUID,
+        dest_account_id: uuid.UUID,
+        amount,
+        tx_date,
+        note: str | None,
+    ) -> Transaction:
+        from app.models.transaction import TransactionType
+        expense_leg = Transaction(
+            account_id=source_account_id,
+            type=TransactionType.expense.value,
+            amount=amount,
+            date=tx_date,
+            note=note,
+            category_id=None,
+        )
+        income_leg = Transaction(
+            account_id=dest_account_id,
+            type=TransactionType.income.value,
+            amount=amount,
+            date=tx_date,
+            note=note,
+            category_id=None,
+        )
+        self._session.add_all([expense_leg, income_leg])
+        await self._session.flush()
+        expense_leg.transfer_peer_id = income_leg.id
+        income_leg.transfer_peer_id = expense_leg.id
+        await self._session.commit()
+        result = await self.get_by_id(expense_leg.id)
+        return result  # type: ignore[return-value]
+
+    async def update_transfer_pair(
+        self,
+        leg_id: uuid.UUID,
+        peer_id: uuid.UUID,
+        update_data: dict,
+    ) -> Transaction:
+        for entity_id in (leg_id, peer_id):
+            row = await self._session.get(Transaction, entity_id)
+            if row is not None:
+                for k, v in update_data.items():
+                    setattr(row, k, v)
+        await self._session.commit()
+        result = await self.get_by_id(leg_id)
+        return result  # type: ignore[return-value]
+
+    async def delete_transfer_pair(self, leg_id: uuid.UUID, peer_id: uuid.UUID) -> None:
+        for entity_id in (leg_id, peer_id):
+            row = await self._session.get(Transaction, entity_id)
+            if row is not None:
+                await self._session.delete(row)
+        await self._session.commit()
 
     async def get_by_account(
         self, account_id: uuid.UUID, limit: int = 100, offset: int = 0
@@ -55,7 +117,7 @@ class TransactionRepository(BaseRepository[Transaction]):
 
         stmt = (
             select(Transaction)
-            .options(_category_options())
+            .options(*_load_options())
             .where(Transaction.account_id == account_id)
             .order_by(Transaction.date.desc(), Transaction.created_at.desc())
             .limit(limit)

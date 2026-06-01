@@ -32,11 +32,13 @@ apiClient.interceptors.response.use(
     return response
   },
   (error) => {
-    const message =
-      error.response?.data?.detail ??
-      error.response?.data?.message ??
-      error.message ??
-      'An unexpected error occurred'
+    const detail = error.response?.data?.detail
+    let message: string
+    if (Array.isArray(detail)) {
+      message = detail.map((e: { msg?: string }) => e.msg ?? 'Validation error').join(', ')
+    } else {
+      message = detail ?? error.response?.data?.message ?? error.message ?? 'An unexpected error occurred'
+    }
     return Promise.reject({ message, status: error.response?.status ?? 0 } as ApiError)
   },
 )

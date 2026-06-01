@@ -1,6 +1,7 @@
 import apiClient from './apiClient'
 import type {
   CreateTransactionRequest,
+  CreateTransferRequest,
   PaginatedResponse,
   Transaction,
   UpdateTransactionRequest,
@@ -28,6 +29,17 @@ export async function createTransaction(
   return response.data
 }
 
+export async function createTransfer(
+  accountId: string,
+  data: CreateTransferRequest,
+): Promise<Transaction> {
+  const response = await apiClient.post<Transaction>(
+    `/accounts/${accountId}/transfers`,
+    data,
+  )
+  return response.data
+}
+
 export async function updateTransaction(
   accountId: string,
   transactionId: string,
@@ -38,4 +50,11 @@ export async function updateTransaction(
     data,
   )
   return response.data
+}
+
+export async function deleteTransaction(
+  accountId: string,
+  transactionId: string,
+): Promise<void> {
+  await apiClient.delete(`/accounts/${accountId}/transactions/${transactionId}`)
 }

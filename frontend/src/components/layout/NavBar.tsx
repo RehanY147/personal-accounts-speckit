@@ -1,5 +1,6 @@
 import AppBar from '@mui/material/AppBar'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import Toolbar from '@mui/material/Toolbar'
 import Typography from '@mui/material/Typography'
@@ -19,7 +20,9 @@ export default function NavBar() {
           Expense Manager
         </Typography>
         <Box sx={{ flexGrow: 1 }} />
-        {/* Future nav links added here */}
+        <Button color="inherit" onClick={() => navigate('/loans')}>
+          Loans
+        </Button>
       </Toolbar>
     </AppBar>
   )
